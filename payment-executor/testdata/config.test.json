@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "cvv_origin": "https://pay.example.com",
+  "card": {
+    "card_id": "00000000-0000-4000-8000-000000000001",
+    "vault_bank": "testbank",
+    "last4": "1234"
+  },
+  "hermes": {
+    "schedule_job_id": "0123456789ab"
+  }
+}

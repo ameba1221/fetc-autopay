@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "cvv_origin": "https://pay.example.com",
+  "card": {
+    "card_id": "00000000-0000-4000-8000-000000000000",
+    "vault_bank": "mybank",
+    "last4": "1234"
+  },
+  "bank": {
+    "code": "812",
+    "name": "台新",
+    "option_pattern": "台新",
+    "push_method_pattern": "Richart.*推播",
+    "issuer_origin": "https://webauthen.nccc.com.tw",
+    "app_name": "台新 Richart Life App"
+  },
+  "hermes": {
+    "schedule_job_id": "0123456789ab"
+  }
+}

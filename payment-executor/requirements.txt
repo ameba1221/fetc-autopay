@@ -1,0 +1,4 @@
+# PaymentExecutor runtime (CVV page service). Installed into its own venv by tools/setup.py.
+waitress==3.0.2
+PyJWT==2.15.1
+cryptography==50.0.2

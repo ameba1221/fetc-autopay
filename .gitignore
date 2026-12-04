@@ -1,0 +1,21 @@
+# Never publish runtime data, secrets or caches
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.sqlite3
+*.sqlite3-*
+*.aesgcm
+*.lock
+*.log
+*.bak*
+backups/
+config.json
+vehicles.json
+access.json
+policy.json
+live-worker-state.json
+native-security
+.DS_Store
+native-security
+build/

@@ -1,0 +1,4 @@
+name: fetc-payment
+version: 0.2.0
+description: Default-profile LINE bridge for FETC (遠通) queries and owner-approved card payments via the local PaymentExecutor.
+author: fetc-autopay

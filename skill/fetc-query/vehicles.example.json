@@ -1,0 +1,6 @@
+{
+  "vehicles": [
+    {"alias": "家用車", "plate": "ABC-1234"},
+    {"alias": "機車", "plate": "XYZ-5678"}
+  ]
+}
