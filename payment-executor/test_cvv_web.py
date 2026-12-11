@@ -28,6 +28,7 @@ def wait_for_submissions():
 
 class LivePageFixture(ExecutorFixture):
     """A live payment waiting for its CVV, served over real HTTP."""
+    return_url = None
 
     def setUp(self):
         self.worker = Mock()
@@ -40,7 +41,7 @@ class LivePageFixture(ExecutorFixture):
         self.worker.start_once.return_value = "fixture-transaction"
         self.store.activate(self.payment, bill["bill_ref"])
         self.key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-        self.server = create_server(cvv_web.application(self.authenticator(), lambda: self.store),
+        self.server = create_server(cvv_web.application(self.authenticator(), lambda: self.store, self.return_url),
                                     host="127.0.0.1", port=0, asyncore_loop_timeout=0.1)
         worker = threading.Thread(target=self.server.run, daemon=True)
         worker.start()
@@ -101,6 +102,7 @@ class LinkOnlyTests(LivePageFixture, unittest.TestCase):
             self.assertIn("已收到安全碼".encode(), page)
             self.assertIn("已在 App 核准".encode(), page)
             self.assertNotIn(CODE.encode(), page)
+            self.assertNotIn(b"http-equiv", page)
         wait_for_submissions()
         self.worker.start_once.assert_called_once()
         self.assertEqual(self.store.status(self.payment)["state"], "awaiting_bank")
@@ -145,6 +147,36 @@ class LinkOnlyTests(LivePageFixture, unittest.TestCase):
         self.assertEqual(self.http("GET", path)[0], 410)
         self.assertEqual(self.http("POST", path, payload="cvv=" + CODE)[0], 410)
         self.worker.start_once.assert_not_called()
+
+
+class ReturnToLineTests(LivePageFixture, unittest.TestCase):
+    """After the CVV is sent the page hands back to the bot chat in LINE."""
+    return_url = cvv_web.line_return_url("@abcd1234")
+
+    def authenticator(self):
+        return cvv_web.load_authenticator({"mode": "link_only"})
+
+    def test_received_page_returns_to_line_without_script(self):
+        path = urlsplit(self.issue()["url"]).path
+        status, _, form = self.http("GET", path)
+        self.assertEqual(status, 200)
+        self.assertNotIn(b"http-equiv", form)
+        for _ in range(2):  # the submit, then a reload of the same link
+            status, headers, page = self.http("POST", path, None, "cvv=" + CODE)
+            self.assertEqual(status, 200)
+            self.assertIn("已收到安全碼".encode(), page)
+            self.assertIn(b'<meta http-equiv="refresh" content="3;url=https://line.me/R/oaMessage/@abcd1234/">', page)
+            self.assertIn("回到 LINE".encode(), page)
+            self.assertNotIn(b"<script", page)
+            self.assertTrue(headers["content-security-policy"].startswith("default-src 'none';"))
+        wait_for_submissions()
+        self.worker.start_once.assert_called_once()
+
+    def test_basic_id_is_validated(self):
+        self.assertIsNone(cvv_web.line_return_url(None))
+        for bad in ("abcd1234", "@x", '@a"><script>', "@ABCDEFG", "https://evil.example/"):
+            with self.assertRaises(executor.Rejected):
+                cvv_web.line_return_url(bad)
 
 
 class AccessTests(LivePageFixture, unittest.TestCase):

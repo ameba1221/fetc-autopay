@@ -5,6 +5,8 @@
                                   click its query link once, wait for /Member
   fetc_query.py read TAB          wait for the member page's unpaid table and
                                   print plate, amount due and unpaid bills
+  fetc_query.py logout TAB        click the first visible logout link once and
+                                  wait until the member page is gone
 
 The home page carries a hidden duplicate of the car form with the same ids, so
 a bare document.querySelector('#carLogin_validateCode') fills the WRONG field
@@ -67,6 +69,22 @@ return JSON.stringify({state: 'ready', plate, due_twd: dueM ? Number(dueM[1].rep
 })()"""
 
 
+# The site has two /Index/Logout links; the first VISIBLE one logs out.
+LOGOUT_CLICK = r"""(() => {
+if (location.origin !== 'https://www.fetc.net.tw') return JSON.stringify({error: 'not_fetc'});
+const links = [...document.querySelectorAll('a[href*="/Index/Logout"]')].filter(a => a.offsetParent !== null);
+if (!links.length) return JSON.stringify({clicked: false, path: location.pathname});
+links[0].click();
+return JSON.stringify({clicked: true});
+})()"""
+
+LOGOUT_STATE = r"""(() => JSON.stringify({
+  path: location.pathname,
+  ready: document.readyState === 'complete',
+  logout_link: [...document.querySelectorAll('a[href*="/Index/Logout"]')].some(a => a.offsetParent !== null)
+}))()"""
+
+
 def run_js(tab, js, timeout=30):
     try:
         p = subprocess.run([sys.executable, str(HERE / 'fetc_tab_js.py'), tab], input=js.encode(),
@@ -114,6 +132,23 @@ def read(tab, wait=30):
     return {'state': 'timeout', **result}
 
 
+def logout(tab, wait=20):
+    first = run_js(tab, LOGOUT_CLICK)
+    if first.get('error'):
+        return {'state': 'error', 'error': first['error']}
+    if not first.get('clicked'):
+        return {'state': 'already_logged_out'}
+    end = time.time() + wait
+    last = {}
+    while time.time() < end:
+        time.sleep(2)
+        last = run_js(tab, LOGOUT_STATE)
+        if last.get('ready') and not last.get('logout_link') and last.get('path') != '/Member':
+            return {'state': 'logged_out'}
+    # Clicked once; never click again. The tab is closed by fetc_tabs.py cleanup anyway.
+    return {'state': 'not_confirmed', 'error': last.get('error')}
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if len(argv) >= 2 and not argv[1].isdigit():
@@ -122,6 +157,8 @@ def main(argv=None):
         print(json.dumps(submit(argv[1], argv[2]), ensure_ascii=False)); return 0
     if argv[:1] == ['read'] and len(argv) == 2:
         print(json.dumps(read(argv[1]), ensure_ascii=False)); return 0
+    if argv[:1] == ['logout'] and len(argv) == 2:
+        print(json.dumps(logout(argv[1]), ensure_ascii=False)); return 0
     sys.exit(__doc__)
 
 
