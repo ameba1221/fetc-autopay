@@ -250,6 +250,26 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(json.loads(w.p.access.read_text()), {'mode': 'link_only'})
         self.assertEqual(self.mode(w.p.config), 0o600)
 
+    def test_site_config_stores_bot_basic_id_for_return_to_line(self):
+        self.hermes_env()
+        self.runner.http_map['https://api.line.me/v2/bot/info'] = (200, json.dumps({'userId': BOT, 'basicId': '@abcd1234'}))
+        self.runner.summary = dict(CARD)
+        w = self.wizard(FakeConsole(answers=['pay.example.com', 'https://pay.example.com/'], confirms=[True]))
+        w.p.private.mkdir(parents=True)
+        w.step_site_config()
+        self.assertEqual(json.loads(w.p.access.read_text()), {'mode': 'link_only', 'line_basic_id': '@abcd1234'})
+        import cvv_web
+        self.assertEqual(cvv_web.line_return_url('@abcd1234'), 'https://line.me/R/oaMessage/@abcd1234/')
+
+    def test_site_config_skips_unusable_basic_id(self):
+        self.hermes_env()
+        self.runner.http_map['https://api.line.me/v2/bot/info'] = (200, json.dumps({'userId': BOT, 'basicId': '@x"><'}))
+        self.runner.summary = dict(CARD)
+        w = self.wizard(FakeConsole(answers=['pay.example.com', 'https://pay.example.com/'], confirms=[True]))
+        w.p.private.mkdir(parents=True)
+        w.step_site_config()
+        self.assertEqual(json.loads(w.p.access.read_text()), {'mode': 'link_only'})
+
     def test_site_config_needs_card_first(self):
         with self.assertRaisesRegex(wiz.Abort, '信用卡'):
             self.wizard(FakeConsole()).step_site_config()

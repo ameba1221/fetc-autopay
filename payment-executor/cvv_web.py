@@ -83,9 +83,9 @@ def load_authenticator(settings):
     return Access(settings)
 
 
-def response(start_response, status, heading, content=""):
+def response(start_response, status, heading, content="", head=""):
     page = (
-        f'<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">'
+        f'<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">{head}'
         f'<meta name="viewport" content="width=device-width,initial-scale=1">'
         f'<title>{heading}｜PaymentExecutor</title><style>{STYLE}</style></head>'
         f'<body><main><h1>{heading}</h1>{content}</main></body></html>'
@@ -121,6 +121,29 @@ RECEIVED = (
     f"<p>接下來{escape(SITE.bank['app_name'])} 會跳出推播，請在 App 核准，再回 LINE 按［已在 App 核准］。</p>"
     "<p>如果這筆沒有完成，LINE 會通知你。</p>"
 )
+LINE_BASIC_ID = r"@[0-9a-z]{4,20}"
+RETURN_DELAY_S = 3
+
+
+def line_return_url(basic_id):
+    """Chat URL of the bot that sent the CVV link, or None when not configured.
+    In LINE's in-app browser this hands over to the LINE app's chat, so the
+    browser view does not stay open after the CVV is sent ."""
+    if basic_id is None:
+        return None
+    if not matches(LINE_BASIC_ID, basic_id):
+        raise Rejected("invalid_line_basic_id")
+    return f"https://line.me/R/oaMessage/{basic_id}/"
+
+
+def received(start_response, return_url):
+    # A meta refresh, not script: the CSP keeps default-src 'none'.
+    if not return_url:
+        return response(start_response, "200 OK", "已收到安全碼", RECEIVED)
+    url = escape(return_url)
+    return response(start_response, "200 OK", "已收到安全碼",
+                    RECEIVED + f'<p><a href="{url}">回到 LINE</a></p>',
+                    head=f'<meta http-equiv="refresh" content="{RETURN_DELAY_S};url={url}">')
 
 
 def _run_live_submit(loader, request_id, cvv):
@@ -140,7 +163,7 @@ def read_cvv(environ):
     return body[4:].decode("ascii")
 
 
-def application(authenticate, load_live_executor):
+def application(authenticate, load_live_executor, return_url=None):
     """Serves only the live one-time CVV links (/live/cvv/<id>)."""
     def handle(environ, start_response):
         try:
@@ -157,7 +180,7 @@ def application(authenticate, load_live_executor):
             with _LIVE_LOCK:
                 already = request_id in _LIVE_SUBMITTED
             if already and method in ("GET", "POST"):
-                return response(start_response, "200 OK", "已收到安全碼", RECEIVED)
+                return received(start_response, return_url)
             if method == "GET":
                 details = load_live_executor().cvv_details(request_id)
                 return response(start_response, "200 OK", "輸入付款安全碼", cvv_form(details))
@@ -168,13 +191,13 @@ def application(authenticate, load_live_executor):
             cvv = read_cvv(environ)
             with _LIVE_LOCK:
                 if request_id in _LIVE_SUBMITTED:
-                    return response(start_response, "200 OK", "已收到安全碼", RECEIVED)
+                    return received(start_response, return_url)
                 load_live_executor().cvv_details(request_id)  # still awaiting this CVV, else Rejected
                 _LIVE_SUBMITTED.add(request_id)
             threading.Thread(target=_run_live_submit, args=(load_live_executor, request_id, cvv),
                              name="live-cvv-submit").start()
             del cvv
-            return response(start_response, "200 OK", "已收到安全碼", RECEIVED)
+            return received(start_response, return_url)
         except Rejected as error:
             if str(error) == "invalid_cvv":
                 return response(start_response, "400 Bad Request", "請返回並輸入 3 或 4 位數字")
@@ -190,7 +213,9 @@ def main():
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     logging.disable(logging.CRITICAL)
     private_directory(PRIVATE_DIR)
-    access = load_authenticator(private_json(PRIVATE_DIR / "access.json"))
+    access_settings = private_json(PRIVATE_DIR / "access.json")
+    access = load_authenticator(access_settings)
+    return_url = line_return_url(access_settings.get("line_basic_id"))
 
     def load_live_executor():
         # The live executor owns the controlled browser worker; the card is
@@ -202,7 +227,7 @@ def main():
     if not Policy(private_json(PRIVATE_DIR / "policy.json")).require_cvv:
         raise Rejected("cvv_not_enabled")
     serve(
-        application(access, load_live_executor), listen=f"127.0.0.1:{PORT}",
+        application(access, load_live_executor, return_url), listen=f"127.0.0.1:{PORT}",
         max_request_header_size=32768, max_request_body_size=BODY_LIMIT,
         channel_timeout=10, cleanup_interval=5, connection_limit=32,
         log_socket_errors=False, expose_tracebacks=False,

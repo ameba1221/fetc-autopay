@@ -33,6 +33,7 @@ sys.path.insert(0, str(REPO / 'skill/fetc-query/scripts'))
 import fetc_mode  # noqa: E402  (stdlib only; shared with the skill)
 PLATE = re.compile(r'[A-Z0-9]{2,4}-[A-Z0-9]{2,4}')
 LINE_ID = re.compile(r'U[0-9a-f]{32}')
+LINE_BASIC_ID = re.compile(r'@[0-9a-z]{4,20}')
 ORIGIN = re.compile(r'https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+')
 CRON = re.compile(r'[0-9*/,-]+( [0-9*/,-]+){4}')
 CVV_PORT = 8651
@@ -557,6 +558,19 @@ class Wizard:
                                    'require_cvv': True, 'fetc_live_limit_twd': limit})
         self.io.say('已儲存（單筆上限 NT$%d）。' % limit)
 
+    def line_basic_id(self):
+        """The bot's @ID for the CVV page's "back to LINE" link; None when unknown (optional)."""
+        env = read_env(self.p.hermes_env)
+        if not env.get('LINE_CHANNEL_ACCESS_TOKEN'):
+            return None
+        status, body = self.run.http('https://api.line.me/v2/bot/info',
+                                     {'Authorization': 'Bearer ' + env['LINE_CHANNEL_ACCESS_TOKEN']})
+        try:
+            value = json.loads(body).get('basicId') if status == 200 else None
+        except (ValueError, AttributeError):
+            return None
+        return value if isinstance(value, str) and LINE_BASIC_ID.fullmatch(value) else None
+
     # -- 7. config.json ----------------------------------------------------------
     def step_site_config(self):
         summary = self.card_summary()
@@ -587,7 +601,11 @@ class Wizard:
                              'last4': summary['last4']}})
         cfg.setdefault('hermes', {})
         write_json(self.p.config, cfg)
-        write_json(self.p.access, {'mode': 'link_only'})
+        access = {'mode': 'link_only'}
+        basic_id = self.line_basic_id()
+        if basic_id:
+            access['line_basic_id'] = basic_id  # CVV page returns to this bot's chat after sending
+        write_json(self.p.access, access)
         self.io.say('已儲存。')
 
     # -- 8. CVV page service -----------------------------------------------------

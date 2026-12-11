@@ -24,7 +24,7 @@
 - 穩定的帳單號取自帳單列的 `data-billnumber`，金額對照 `data-fee` 和可見的儲存格。`input[name=billNumberchk].value` 可能只是 `on`，`data-txbatchid` 也不是帳單號，兩者都不能拿來用。
 - 「欠費已繳紀錄」頁籤列出繳費日期、金額、帳單號、方式。切換頁籤時表格會重建，要重新定位 DOM。
 - 「餘額紀錄：一年內無使用紀錄」和「近 12 個月錯失優惠」都不是欠費資訊。
-- 登出連結是 `/Index/Logout`，頁面上有兩個，點第一個可見的。
+- 登出連結是 `/Index/Logout`，頁面上有兩個，點第一個可見的（已由 `fetc_query.py logout TAB` 處理）。
 
 ## 付款各頁（流程 B 第 4 步，與受控填卡）
 

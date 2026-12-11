@@ -46,6 +46,7 @@ S="$HOME/.hermes/skills/fetc-query/scripts"
 | `fetc_car_form.py TAB PLATE` | 填車號與證號，把驗證碼圖存成 PNG 供視讀 |
 | `fetc_query.py submit TAB CODE` | 把驗證碼填進**看得見的**表單、按查詢一次、等會員頁；回 `member` 才算成功 |
 | `fetc_query.py read TAB` | 等帳單表載入，回車牌、應繳金額、未繳帳單（帳單號＋金額）或 `no_arrears` |
+| `fetc_query.py logout TAB` | 點第一個可見的登出連結一次，等會員頁離開；回 `logged_out`／`already_logged_out` 都算完成，`not_confirmed` 不重點，交給 `fetc_tabs.py cleanup` 關分頁。登出不要自寫 JS |
 | `fetc_pay_prep.py start TAB --bills-json '[...]' --total 查詢欠費` | 付款準備：勾帳單、信用卡繳費、選設定的發卡銀行；回交易車輛／金額／刷卡總額，存發卡銀行頁驗證碼 PNG |
 | `fetc_pay_prep.py bank TAB CODE` | 填發卡銀行頁驗證碼、按確定一次、等卡片頁；回 `card_page` 才算到卡片頁 |
 | `fetc_tab_js.py TAB [file.js]` | 在單一分頁執行同步 JS（不能 await，必須同步回傳字串）；查詢步驟用上面的腳本，不要自寫 |
@@ -76,9 +77,9 @@ end tell
 2. 只有 `query_and_pay`：確認 `http://127.0.0.1:8646/line/fetc-payment/health` 回 `started=true`、`live_available=true`、`waiting_flow_version=1`。不符就回報「付款流程未啟用」並附 `live_error`，然後停止。
 3. 開新分頁 → `fetc_car_form.py TAB PLATE` → 視讀驗證碼 PNG → `fetc_query.py submit TAB 四位數`。回 `not_navigated` 就重跑一次 `fetc_car_form.py`（換新驗證碼）再 submit，只重試這一次。
 4. `fetc_query.py read TAB`，核對回傳的車牌，取得應繳金額與未繳帳單。
-   - 0 元且明確顯示查無欠費：登出，換下一台。
+   - 0 元且明確顯示查無欠費：`fetc_query.py logout TAB` 登出，換下一台。
    - 有欠費、`query_and_pay`：執行 `notice`（`--total` 填查詢欠費，不含手續費），然後結束這次排程，不查下一台。
-   - 有欠費、`query`：記下車牌、帳單張數與查詢欠費，登出，換下一台。不執行 `notice`、不開付款頁。
+   - 有欠費、`query`：記下車牌、帳單張數與查詢欠費，`fetc_query.py logout TAB` 登出，換下一台。不執行 `notice`、不開付款頁。
 5. 不開付款頁、不執行 `fetc_live_start.py`、不在排程裡等候本人回覆。
 6. 結束前執行 `fetc_tabs.py cleanup`。`notice` 本身送出後也會自動清分頁。
 
