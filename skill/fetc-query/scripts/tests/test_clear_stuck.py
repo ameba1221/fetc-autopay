@@ -36,6 +36,12 @@ class ClearStuckTests(unittest.TestCase):
     def ids(self, table, db='live-bills.sqlite3'):
         c = sqlite3.connect(self.p / db); r = sorted(x[0] for x in c.execute('SELECT id FROM ' + table)); c.close(); return r
 
+    def test_missing_db_is_left_missing(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(m.clear(Path(d), NOW), {'deleted': []})
+            self.assertEqual(m.clear(Path(d), NOW, dry_run=True), {'stuck': []})
+            self.assertFalse((Path(d) / 'live-bills.sqlite3').exists())
+
     def test_deletes_only_stuck_and_backs_up(self):
         out = m.clear(self.p, NOW)
         self.assertEqual(sorted(out['deleted']), ['old', 'review'])
