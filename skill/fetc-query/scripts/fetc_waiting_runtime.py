@@ -375,8 +375,13 @@ class PendingProbe:
     def inspect(self):
         try:
             if self.path.is_symlink(): raise ValueError()
+            # Fresh install: the executor has not created its database (or its
+            # payments table) yet, so no payment can be in flight.
+            if not self.path.exists(): return []
             with sqlite3.connect(self.path.as_uri()+'?mode=ro',uri=True,timeout=5) as c:
                 c.execute('PRAGMA query_only=ON')
+                if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='payments'").fetchone():
+                    return []
                 return [{'id':row[0],'state':row[1]} for row in c.execute(
                     "SELECT id,state FROM payments WHERE state NOT IN ('paid','cancelled')")]
         except Exception:

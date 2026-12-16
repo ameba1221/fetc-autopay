@@ -309,6 +309,19 @@ class WaitingTests(unittest.TestCase):
         path.write_bytes(b'bad sqlite')
         with self.assertRaisesRegex(Exception,'payment_status_unavailable'): probe()
 
+    def test_fresh_install_without_payment_db_is_not_blocked(self):
+        import sqlite3
+        import fetc_waiting_runtime as w
+        path=Path(self.temp.name)/'live-bills.sqlite3'
+        for probe in (w.PendingProbe(path),w.ClearingProbe(path)):
+            self.assertEqual(probe.inspect(),[]); self.assertFalse(probe())
+        self.assertFalse(path.exists())  # neither probe creates the database
+        with sqlite3.connect(path) as c:  # observe ran first: no payments table yet
+            c.execute('CREATE TABLE observed_bills(bill_key TEXT PRIMARY KEY)')
+        self.assertFalse(w.ClearingProbe(path)())
+        path.unlink(); path.symlink_to(Path(self.temp.name)/'elsewhere')
+        with self.assertRaisesRegex(Exception,'payment_status_unavailable'): w.PendingProbe(path)()
+
     def test_cli_notice_list_resume_finish_and_check(self):
         import contextlib, io
         import fetc_waiting

@@ -38,8 +38,11 @@ def clear(private=PRIVATE, now_ms=None, dry_run=False, touch_waits=True):
     db = private / 'live-bills.sqlite3'
     waits_db = private / 'hermes-bridge/waiting.sqlite3'
     state_file = private / 'live-worker-state.json'
+    if not db.exists():  # fresh install: nothing to clear; do not create the file
+        return {'stuck': []} if dry_run else {'deleted': []}
     with closing(sqlite3.connect(db, timeout=10)) as c:
-        ids = stuck_ids(c, now_ms)
+        has_payments = c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='payments'").fetchone()
+        ids = stuck_ids(c, now_ms) if has_payments else []
         if dry_run:
             return {'stuck': ids}
         if not ids:
